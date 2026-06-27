@@ -20,7 +20,9 @@
   },
   "activationEvents": [
     "workspaceContains:.ai/config.yml",
-    "workspaceContains:.ai/AGENTS.md"
+    "workspaceContains:.ai/AGENTS.md",
+    "workspaceContains:**/.ai/config.yml",
+    "workspaceContains:**/.ai/AGENTS.md"
   ],
   "main": "./dist/extension.js",
   "contributes": {

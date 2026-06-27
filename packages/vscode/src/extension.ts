@@ -1,4 +1,6 @@
 import * as vscode from 'vscode'
+import { readdirSync, existsSync } from 'fs'
+import { join } from 'path'
 import { MemoryPanelProvider } from './providers/MemoryPanelProvider.js'
 import { ContextPreviewProvider } from './providers/ContextPreviewProvider.js'
 import { StatusBarManager } from './providers/StatusBarManager.js'
@@ -6,11 +8,37 @@ import { registerCommands } from './commands/index.js'
 import { FileWatcher } from './providers/FileWatcher.js'
 import { findProjectRoot, readConfig } from '@aim/core'
 
-export function activate(context: vscode.ExtensionContext): void {
-  const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-  if (!workspaceRoot) return
+/**
+ * Find the AIM project root from the VS Code workspace.
+ * Checks: each workspace folder directly, then one level of subdirectories.
+ * This handles the common case where VS Code opens a parent folder (e.g. via
+ * a .code-workspace file) and the actual project with .ai/ is a subfolder.
+ */
+function findAimRoot(folders: readonly vscode.WorkspaceFolder[]): string | null {
+  for (const folder of folders) {
+    const root = folder.uri.fsPath
+    // Direct match
+    const direct = findProjectRoot(root)
+    if (direct && existsSync(join(direct, '.ai'))) return direct
+    // Scan one level of subdirectories
+    try {
+      for (const entry of readdirSync(root, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue
+        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+        const sub = join(root, entry.name)
+        if (existsSync(join(sub, '.ai'))) return sub
+      }
+    } catch { /* ignore unreadable dirs */ }
+  }
+  return null
+}
 
-  const projectRoot = findProjectRoot(workspaceRoot) ?? workspaceRoot
+export function activate(context: vscode.ExtensionContext): void {
+  const folders = vscode.workspace.workspaceFolders
+  if (!folders?.length) return
+
+  const projectRoot =
+    findAimRoot(folders) ?? folders[0]!.uri.fsPath
   const config = readConfig(projectRoot)
 
   // ── Providers ────────────────────────────────────────────────────────────────
