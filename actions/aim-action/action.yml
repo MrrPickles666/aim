@@ -64,11 +64,11 @@ runs:
         fi
 
     - name: Add PR context
-      if: inputs.pr-context == 'true' && github.event_name == 'pull_request'
+      if: "${{ inputs['pr-context'] == 'true' && github.event_name == 'pull_request' }}"
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ inputs.github-token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: "${{ inputs['github-token'] }}"
+        PR_NUMBER: "${{ github.event.pull_request.number }}"
       run: |
         CONTEXT=$(aim context --budget 2000 2>/dev/null || echo "")
         if [ -z "$CONTEXT" ]; then exit 0; fi
