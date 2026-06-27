@@ -347,8 +347,10 @@ const CONFIG_YML = `# AIM Configuration
 # See https://github.com/aim-ai/aim for full documentation
 
 # Target AI model — affects token counting
-# Options: claude-3-7-sonnet | claude-3-5-sonnet | gpt-4o | gpt-4o-mini
-model: claude-3-7-sonnet
+# Claude: claude-sonnet-4-6 | claude-sonnet-4-5 | claude-opus-4 | claude-haiku-3-5
+# OpenAI: gpt-4.1 | gpt-4o | o3 | o4-mini | gpt-4o-mini
+# Copilot: copilot
+model: claude-sonnet-4-6
 
 # Maximum tokens to use for injected context
 tokenBudget: 8000

@@ -79,7 +79,28 @@ export interface ContextResult {
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
-export type ModelId = 'claude-3-5-sonnet' | 'claude-3-7-sonnet' | 'gpt-4o' | 'gpt-4o-mini'
+/**
+ * Plain string so AIM never goes stale when providers release new models.
+ * Use the KNOWN_MODELS constants for the picker UI.
+ */
+export type ModelId = string
+
+/** Well-known model IDs as of 2026 — used in CLI/extension pickers */
+export const KNOWN_MODELS: { label: string; value: ModelId; contextWindow: number }[] = [
+  // ── Anthropic ────────────────────────────────────────────────────────────
+  { label: 'Claude Sonnet 4.6  (recommended)', value: 'claude-sonnet-4-6', contextWindow: 200_000 },
+  { label: 'Claude Sonnet 4.5',                value: 'claude-sonnet-4-5', contextWindow: 200_000 },
+  { label: 'Claude Opus 4',                    value: 'claude-opus-4',     contextWindow: 200_000 },
+  { label: 'Claude Haiku 3.5',                 value: 'claude-haiku-3-5',  contextWindow: 200_000 },
+  // ── OpenAI ───────────────────────────────────────────────────────────────
+  { label: 'GPT-4.1',      value: 'gpt-4.1',      contextWindow: 128_000 },
+  { label: 'GPT-4o',       value: 'gpt-4o',        contextWindow: 128_000 },
+  { label: 'o3',           value: 'o3',            contextWindow: 200_000 },
+  { label: 'o4-mini',      value: 'o4-mini',       contextWindow: 200_000 },
+  { label: 'GPT-4o Mini',  value: 'gpt-4o-mini',   contextWindow: 128_000 },
+  // ── GitHub Copilot (model is chosen by Copilot internally) ───────────────
+  { label: 'GitHub Copilot (auto)',  value: 'copilot',  contextWindow: 200_000 },
+]
 
 export interface AimConfig {
   /** Target AI model — affects token counting strategy */
@@ -95,7 +116,7 @@ export interface AimConfig {
 }
 
 export const DEFAULT_CONFIG: AimConfig = {
-  model: 'claude-3-7-sonnet',
+  model: 'claude-sonnet-4-6',
   tokenBudget: 8000,
   autoIndex: true,
   recentCommits: 10,

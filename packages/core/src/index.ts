@@ -18,7 +18,7 @@ export type {
   AimConfig,
   ScoringOptions,
 } from './types.js'
-export { DEFAULT_CONFIG } from './types.js'
+export { DEFAULT_CONFIG, KNOWN_MODELS } from './types.js'
 
 // Memory I/O
 export {

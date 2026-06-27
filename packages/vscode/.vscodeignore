@@ -1,0 +1,6 @@
+.turbo/
+src/
+tsconfig.json
+node_modules/
+dist/*.map
+*.vsix

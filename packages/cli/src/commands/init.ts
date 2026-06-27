@@ -3,8 +3,8 @@ import { existsSync, writeFileSync } from 'fs'
 import chalk from 'chalk'
 import ora from 'ora'
 import inquirer from 'inquirer'
-import { scaffoldAimFolder, writeConfig, DEFAULT_CONFIG } from '@aim/core'
-import type { AimConfig, ModelId } from '@aim/core'
+import { scaffoldAimFolder, writeConfig, DEFAULT_CONFIG, KNOWN_MODELS } from '@aim/core'
+import type { AimConfig } from '@aim/core'
 
 interface InitOptions {
   hook?: boolean
@@ -26,7 +26,7 @@ export async function cmdInit(options: InitOptions): Promise<void> {
 
   // 3-question setup
   const answers = await inquirer.prompt<{
-    model: ModelId
+    model: string
     budget: number
     commitAuto: boolean
   }>([
@@ -34,13 +34,8 @@ export async function cmdInit(options: InitOptions): Promise<void> {
       type: 'list',
       name: 'model',
       message: 'Primary AI model:',
-      choices: [
-        { name: 'Claude 3.7 Sonnet (recommended)', value: 'claude-3-7-sonnet' },
-        { name: 'Claude 3.5 Sonnet', value: 'claude-3-5-sonnet' },
-        { name: 'GPT-4o', value: 'gpt-4o' },
-        { name: 'GPT-4o Mini', value: 'gpt-4o-mini' },
-      ],
-      default: 'claude-3-7-sonnet',
+      choices: KNOWN_MODELS.map((m) => ({ name: m.label, value: m.value })),
+      default: 'claude-sonnet-4-6',
     },
     {
       type: 'number',

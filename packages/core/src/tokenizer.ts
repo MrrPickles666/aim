@@ -54,8 +54,17 @@ export function effectiveBudget(budget: number, systemPromptTokens = 500): numbe
 
 /** Model context window limits (input tokens) */
 export const MODEL_CONTEXT_LIMITS: Record<string, number> = {
-  'claude-3-7-sonnet': 200_000,
-  'claude-3-5-sonnet': 200_000,
-  'gpt-4o': 128_000,
+  // Anthropic
+  'claude-sonnet-4-6': 200_000,
+  'claude-sonnet-4-5': 200_000,
+  'claude-opus-4':     200_000,
+  'claude-haiku-3-5':  200_000,
+  // OpenAI
+  'gpt-4.1':     128_000,
+  'gpt-4o':      128_000,
   'gpt-4o-mini': 128_000,
+  'o3':          200_000,
+  'o4-mini':     200_000,
+  // GitHub Copilot
+  'copilot':     200_000,
 }
