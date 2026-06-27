@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+out/
+.next/
+.turbo/
+
+# AIM session memory (never committed)
+.ai/sessions/
+**/sessions/current.md
+
+# AIM auto-partition — commit or ignore depending on your team's preference
+# Uncomment the next line to gitignore auto-generated context:
+# .ai/auto/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+
+# VS Code extension packaging
+*.vsix
+packages/vscode/.vscode-test/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*

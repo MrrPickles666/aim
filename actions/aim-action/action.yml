@@ -1,0 +1,91 @@
+name: AIM Auto-Index
+description: 'Rebuild .ai/auto/ partition and optionally add PR context'
+author: 'AIM AI'
+
+inputs:
+  recent-only:
+    description: 'Only update recent.md (fast — for post-commit hooks)'
+    required: false
+    default: 'false'
+  commit:
+    description: 'Commit the updated .ai/auto/ back to the branch'
+    required: false
+    default: 'true'
+  pr-context:
+    description: 'Add memory context summary to PR description (requires pull_request event)'
+    required: false
+    default: 'false'
+  github-token:
+    description: 'GitHub token for PR description updates'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install AIM CLI
+      shell: bash
+      run: npm install -g @aim/cli
+
+    - name: Check for .ai/ folder
+      shell: bash
+      run: |
+        if [ ! -d ".ai" ]; then
+          echo "::notice::No .ai/ folder found. Run aim init first."
+          exit 0
+        fi
+
+    - name: Rebuild index
+      shell: bash
+      run: |
+        if [ "${{ inputs.recent-only }}" = "true" ]; then
+          aim index --recent
+        else
+          aim index
+        fi
+
+    - name: Commit auto-partition
+      if: inputs.commit == 'true'
+      shell: bash
+      run: |
+        git config --local user.email "aim-action[bot]@users.noreply.github.com"
+        git config --local user.name "AIM Action"
+        git add .ai/auto/
+        if git diff --staged --quiet; then
+          echo "No changes to commit"
+        else
+          git commit -m "chore: update .ai/auto/ partition [skip ci]"
+          git push
+        fi
+
+    - name: Add PR context
+      if: inputs.pr-context == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        CONTEXT=$(aim context --budget 2000 2>/dev/null || echo "")
+        if [ -z "$CONTEXT" ]; then exit 0; fi
+
+        EXISTING_BODY=$(gh pr view ${{ github.event.pull_request.number }} --json body -q '.body')
+        if echo "$EXISTING_BODY" | grep -q "<!-- AIM Context"; then
+          echo "AIM context already in PR — skipping"
+          exit 0
+        fi
+
+        NEW_BODY="${EXISTING_BODY}
+
+---
+<details>
+<summary>🧠 AIM Project Context</summary>
+
+${CONTEXT}
+
+</details>"
+
+        gh pr edit ${{ github.event.pull_request.number }} --body "$NEW_BODY"

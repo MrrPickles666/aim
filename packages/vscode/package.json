@@ -1,0 +1,142 @@
+{
+  "name": "aim-vscode",
+  "displayName": "AIM — AI Memory",
+  "description": "Universal AI context & memory management for VS Code. Auto-inject project memory into Copilot and other AI tools.",
+  "version": "0.1.0",
+  "publisher": "aim-ai",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": ["ai", "memory", "context", "copilot", "claude", "gpt", "llm"],
+  "activationEvents": [
+    "workspaceContains:.ai/config.yml",
+    "workspaceContains:.ai/AGENTS.md"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aim-sidebar",
+          "title": "AIM Memory",
+          "icon": "media/sidebar-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "aim-sidebar": [
+        {
+          "id": "aim.memoryPanel",
+          "name": "Memories",
+          "type": "tree"
+        },
+        {
+          "id": "aim.contextPreview",
+          "name": "Context Preview",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aim.quickAdd",
+        "title": "AIM: Quick Add to Memory",
+        "shortTitle": "Add to Memory"
+      },
+      {
+        "command": "aim.rebuildIndex",
+        "title": "AIM: Rebuild Index"
+      },
+      {
+        "command": "aim.showStatus",
+        "title": "AIM: Show Status"
+      },
+      {
+        "command": "aim.openMemory",
+        "title": "AIM: Open Memory File"
+      },
+      {
+        "command": "aim.init",
+        "title": "AIM: Initialize Project"
+      },
+      {
+        "command": "aim.refreshMemoryPanel",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "aim.quickAdd",
+        "key": "ctrl+shift+m",
+        "mac": "cmd+shift+m",
+        "when": "editorTextFocus"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "aim.quickAdd",
+          "when": "editorHasSelection",
+          "group": "z_aim"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "aim.refreshMemoryPanel",
+          "when": "view == aim.memoryPanel",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AIM",
+      "properties": {
+        "aim.tokenBudget": {
+          "type": "number",
+          "default": 8000,
+          "description": "Maximum tokens to use for injected context."
+        },
+        "aim.model": {
+          "type": "string",
+          "default": "claude-3-7-sonnet",
+          "enum": ["claude-3-7-sonnet", "claude-3-5-sonnet", "gpt-4o", "gpt-4o-mini"],
+          "description": "Target AI model for token counting."
+        },
+        "aim.autoIndex": {
+          "type": "boolean",
+          "default": true,
+          "description": "Auto-rebuild .ai/auto/ when files change."
+        },
+        "aim.autoInject": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically prepend AIM context to AI chat prompts."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
+    "dev": "npm run build -- --watch",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.95.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "@aim/core": "workspace:*"
+  }
+}
