@@ -68,24 +68,16 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
         CONTEXT=$(aim context --budget 2000 2>/dev/null || echo "")
         if [ -z "$CONTEXT" ]; then exit 0; fi
 
-        EXISTING_BODY=$(gh pr view ${{ github.event.pull_request.number }} --json body -q '.body')
-        if echo "$EXISTING_BODY" | grep -q "<!-- AIM Context"; then
+        EXISTING=$(gh pr view "$PR_NUMBER" --json body -q '.body')
+        if echo "$EXISTING" | grep -q "<!-- AIM Context"; then
           echo "AIM context already in PR — skipping"
           exit 0
         fi
 
-        NEW_BODY="${EXISTING_BODY}
-
-<!-- AIM -->
-<details>
-<summary>🧠 AIM Project Context</summary>
-
-${CONTEXT}
-
-</details>"
-
-        gh pr edit ${{ github.event.pull_request.number }} --body "$NEW_BODY"
+        NEW_BODY=$(printf '%s\n\n<!-- AIM Context -->\n<details>\n<summary>AIM Project Context</summary>\n\n%s\n\n</details>' "$EXISTING" "$CONTEXT")
+        gh pr edit "$PR_NUMBER" --body "$NEW_BODY"
