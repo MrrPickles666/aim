@@ -70,3 +70,10 @@ export { scanProjectDocs, importSuggestion } from './scanner.js'
 
 // Smart discovery — auto-detect existing context, analyze project
 export { discoverContext, analyzeProject, generateProjectMemory, generateConventionsMemory } from './detector.js'
+export {
+  exportBridge,
+  importBridge,
+  findImportableFiles,
+  BRIDGE_TARGETS,
+} from './bridge.js'
+export type { BridgeTarget, BridgeTargetInfo, BridgeExportResult, BridgeImportResult, ImportableFile, ImportableFormat } from './bridge.js'

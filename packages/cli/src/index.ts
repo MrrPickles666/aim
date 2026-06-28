@@ -7,6 +7,7 @@ import { cmdStatus } from './commands/status.js'
 import { cmdAnalyze } from './commands/analyze.js'
 import { cmdScan } from './commands/scan.js'
 import { cmdCheckpoint } from './commands/checkpoint.js'
+import { cmdBridge } from './commands/bridge.js'
 
 const program = new Command()
 
@@ -65,5 +66,15 @@ program
   .description('Save current work state as a session memory for next-session continuity')
   .option('--scope <scope>', 'Save as session or project memory', 'session')
   .action(cmdCheckpoint)
+
+program
+  .command('bridge')
+  .description('Convert between AIM memories and other AI format files (CLAUDE.md, .cursorrules, copilot-instructions…)')
+  .option('--to <target>', 'Export memories to target format: cursor | copilot | claude | agents')
+  .option('--from <file>', 'Import a file into AIM memories')
+  .option('--all', 'Export all project memories (default: pinned + high priority only)')
+  .option('--dry-run', 'Show what would be written without writing')
+  .option('--list', 'List importable AI format files found in this project')
+  .action(cmdBridge)
 
 program.parse()

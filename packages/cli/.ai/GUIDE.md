@@ -33,10 +33,10 @@ This `.ai/` folder contains structured project memory. Use it to understand the 
 ## Quick Catch-Up
 > Recent commits — what has changed:
 
+- 2026-06-28 — feat: Smart Discovery — aim init auto-detects project context and existing memory files
 - 2026-06-28 — feat: recentering — universal memory org, GUIDE.md, analyzer, scanner, checkpoint, path scoping
 - 2026-06-27 — feat: Phase 3 — apps/api (Express sync server) and apps/web (Next.js dashboard)
 - 2026-06-27 — fix: quote ${{}} expressions and if: condition in action.yml, fix tsconfig moduleResolution
-- 2026-06-27 — fix: action.yml YAML indentation — use printf to keep run block at consistent indent
 
 ## Health
 - **3** memories active · last updated: **2026-06-28**
