@@ -1,10 +1,10 @@
 import * as vscode from 'vscode'
 import {
   readAllMemories,
-  buildContext,
-  formatContext,
-  summarizeContext,
-  readConfig,
+  rankMemories,
+  formatMemoryBlock,
+  summarizeMemories,
+  analyzeMemories,
 } from '@aim/core'
 
 export class ContextPreviewProvider implements vscode.WebviewViewProvider {
@@ -34,47 +34,41 @@ export class ContextPreviewProvider implements vscode.WebviewViewProvider {
   private _render(): void {
     if (!this._view) return
 
-    const config = readConfig(this.projectRoot)
     const memories = readAllMemories(this.projectRoot)
-    const { included, excluded } = buildContext(memories, config.tokenBudget, {
-      activeFile: this._activeFile,
+    const ranked = rankMemories(memories, {
+      ...(this._activeFile !== undefined ? { activeFile: this._activeFile } : {}),
     })
-    const result = formatContext(included, excluded, config.tokenBudget)
-    const summary = summarizeContext(result)
+    const result = formatMemoryBlock(ranked)
+    const analysis = analyzeMemories(memories)
+    const summary = summarizeMemories(result)
 
-    const pct = Math.round((result.tokensUsed / result.tokenBudget) * 100)
-    const barColor = pct > 90 ? '#f87171' : pct > 70 ? '#fbbf24' : '#34d399'
-
-    this._view.webview.html = this._buildHtml(result, summary, pct, barColor)
+    this._view.webview.html = this._buildHtml(result, analysis.score, analysis.issues.length)
   }
 
   private _buildHtml(
-    result: ReturnType<typeof formatContext>,
-    summary: string,
-    pct: number,
-    barColor: string,
+    result: ReturnType<typeof formatMemoryBlock>,
+    healthScore: number,
+    issueCount: number,
   ): string {
-    const included = result.included
-      .map(
-        (s) => `
-        <div class="memory-item included">
-          <span class="dot" style="background:${barColor}"></span>
-          <span class="name">${esc(s.memory.name)}</span>
-          <span class="meta">${s.memory.tokenCount}t · score ${s.score.toFixed(2)}</span>
-        </div>`,
-      )
+    const scoreColor = healthScore >= 80 ? '#34d399' : healthScore >= 60 ? '#fbbf24' : '#f87171'
+
+    const memoryRows = result.ranked
+      .map((s) => {
+        const pin = s.memory.pinned ? '📌 ' : ''
+        const scopeColor = s.memory.scope === 'project' ? '#6366f1'
+          : s.memory.scope === 'session' ? '#f59e0b' : '#8b5cf6'
+        return `
+        <div class="memory-item">
+          <span class="scope-dot" style="background:${scopeColor}" title="${s.memory.scope}"></span>
+          <span class="name">${pin}${esc(s.memory.name)}</span>
+          <span class="meta">${s.memory.priority} · ${(s.score * 100).toFixed(0)}%</span>
+        </div>`
+      })
       .join('')
 
-    const excluded = result.excluded
-      .map(
-        (s) => `
-        <div class="memory-item excluded">
-          <span class="dot"></span>
-          <span class="name">${esc(s.memory.name)}</span>
-          <span class="meta">${s.memory.tokenCount}t · over budget</span>
-        </div>`,
-      )
-      .join('')
+    const healthLabel = issueCount > 0
+      ? `${issueCount} issue${issueCount > 1 ? 's' : ''} — run \`aim analyze\``
+      : 'Healthy'
 
     return `<!DOCTYPE html>
 <html lang="en">
@@ -83,23 +77,21 @@ export class ContextPreviewProvider implements vscode.WebviewViewProvider {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
 <style>
   body { font-family: var(--vscode-font-family); font-size: 12px; color: var(--vscode-foreground); padding: 8px; margin: 0; }
-  .budget-bar-wrap { height: 6px; background: var(--vscode-editorWidget-border); border-radius: 3px; margin-bottom: 8px; }
-  .budget-bar { height: 6px; border-radius: 3px; background: ${barColor}; width: ${pct}%; transition: width 0.3s; }
-  .budget-label { font-size: 11px; color: var(--vscode-descriptionForeground); margin-bottom: 10px; }
+  .health-bar-wrap { height: 6px; background: var(--vscode-editorWidget-border); border-radius: 3px; margin-bottom: 4px; }
+  .health-bar { height: 6px; border-radius: 3px; background: ${scoreColor}; width: ${healthScore}%; transition: width 0.3s; }
+  .health-label { font-size: 11px; color: var(--vscode-descriptionForeground); margin-bottom: 10px; }
   .section-title { font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; font-size: 10px; color: var(--vscode-descriptionForeground); margin: 8px 0 4px; }
   .memory-item { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
-  .memory-item.excluded { opacity: 0.45; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--vscode-descriptionForeground); flex-shrink: 0; }
+  .scope-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
   .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { color: var(--vscode-descriptionForeground); font-size: 11px; flex-shrink: 0; }
 </style>
 </head>
 <body>
-  <div class="budget-bar-wrap"><div class="budget-bar"></div></div>
-  <div class="budget-label">${result.tokensUsed} / ${result.tokenBudget} tokens (${pct}%)</div>
-  <div class="section-title">Included (${result.included.length})</div>
-  ${included || '<div style="opacity:0.4">No memories loaded</div>'}
-  ${result.excluded.length > 0 ? `<div class="section-title">Excluded — over budget (${result.excluded.length})</div>${excluded}` : ''}
+  <div class="health-bar-wrap"><div class="health-bar"></div></div>
+  <div class="health-label">Health ${healthScore}/100 · ${esc(healthLabel)}</div>
+  <div class="section-title">Memories (${result.ranked.length}) — ranked by relevance</div>
+  ${memoryRows || '<div style="opacity:0.4">No memories found — run <code>aim init</code></div>'}
 </body>
 </html>`
   }

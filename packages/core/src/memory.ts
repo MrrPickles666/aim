@@ -3,7 +3,7 @@ import { join, basename, extname } from 'path'
 import matter from 'gray-matter'
 import type { MemoryFile, MemoryFrontmatter, MemoryScope, AimConfig } from './types.js'
 import { DEFAULT_CONFIG } from './types.js'
-import { countTokens } from './tokenizer.js'
+import { sizeContent } from './sizer.js'
 import yaml from 'js-yaml'
 
 const AIM_VERSION = '0.1'
@@ -85,7 +85,10 @@ export function parseMemoryFile(filePath: string, scope: MemoryScope): MemoryFil
       updatedAt: new Date(fm.updated),
       expiresAt,
       content: trimmedContent,
-      tokenCount: countTokens(trimmedContent),
+      charCount: sizeContent(trimmedContent),
+      related: (fm.related ?? []),
+      ...(fm.supersedes !== undefined ? { supersedes: fm.supersedes } : {}),
+      ...(fm.paths !== undefined ? { paths: fm.paths } : {}),
     }
   } catch {
     return null
@@ -346,24 +349,18 @@ aimVersion: "${AIM_VERSION}"
 const CONFIG_YML = `# AIM Configuration
 # See https://github.com/aim-ai/aim for full documentation
 
-# Target AI model — affects token counting
-# Claude: claude-sonnet-4-6 | claude-sonnet-4-5 | claude-opus-4 | claude-haiku-3-5
-# OpenAI: gpt-4.1 | gpt-4o | o3 | o4-mini | gpt-4o-mini
-# Copilot: copilot
-model: claude-sonnet-4-6
-
-# Maximum tokens to use for injected context
-tokenBudget: 8000
-
-# Auto-rebuild .ai/auto/ when files change (VS Code extension only)
+# Auto-rebuild .ai/auto/ and GUIDE.md when files change (VS Code extension only)
 autoIndex: true
 
-# Number of recent git commits to summarize in auto/recent.md
+# Number of recent git commits to include in auto/recent.md
 recentCommits: 10
 
 # Commit auto-generated .ai/auto/ files to git
 # Set to true if you want the auto-partition versioned for the team
 commitAutoPartition: false
+
+# Optional: rough character budget for context output (no model dependency)
+# sizeBudget: 20000
 `
 
 const GITIGNORE_ADDITION = `# AIM — session memory is never committed

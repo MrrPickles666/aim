@@ -3,7 +3,8 @@ import { join } from 'path'
 import { glob } from 'glob'
 import type { SimpleGit } from 'simple-git'
 import { simpleGit } from 'simple-git'
-import { getAutoDir } from './memory.js'
+import { getAutoDir, readAllMemories } from './memory.js'
+import { writeGuide } from './guide.js'
 import type { AimConfig } from './types.js'
 
 // ─── Auto-partition builder ───────────────────────────────────────────────────
@@ -40,6 +41,11 @@ export async function buildAutoPartition(
     written.push(filePath)
   }
 
+  // Refresh GUIDE.md after partition rebuild
+  const memories = readAllMemories(projectRoot)
+  const guidePath = await writeGuide(projectRoot, memories)
+  written.push(guidePath)
+
   return written
 }
 
@@ -55,6 +61,11 @@ export async function buildRecentOnly(
   const content = await buildRecent(projectRoot, config.recentCommits)
   const filePath = join(autoDir, 'recent.md')
   writeFileSync(filePath, content, 'utf-8')
+
+  // Refresh GUIDE.md quick-catch-up section
+  const memories = readAllMemories(projectRoot)
+  await writeGuide(projectRoot, memories)
+
   return filePath
 }
 

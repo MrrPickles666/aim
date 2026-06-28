@@ -6,7 +6,7 @@ import {
   readConfig,
   readAllMemories,
   getAutoDir,
-  countTokens,
+  analyzeMemories,
 } from '@aim/core'
 
 export async function cmdStatus(): Promise<void> {
@@ -19,14 +19,16 @@ export async function cmdStatus(): Promise<void> {
   const config = readConfig(projectRoot)
   const memories = readAllMemories(projectRoot)
   const autoDir = getAutoDir(projectRoot)
+  const analysis = analyzeMemories(memories)
 
   console.log(chalk.bold.cyan('\n  AIM Status\n'))
 
   // Config
   console.log(chalk.bold('  Config'))
-  console.log(`    Model:        ${chalk.green(config.model)}`)
-  console.log(`    Token budget: ${chalk.green(config.tokenBudget)}`)
   console.log(`    Auto-index:   ${config.autoIndex ? chalk.green('on') : chalk.yellow('off')}`)
+  if (config.sizeBudget) {
+    console.log(`    Size budget:  ${chalk.green(config.sizeBudget + ' chars')}`)
+  }
   console.log()
 
   // Memories
@@ -34,11 +36,11 @@ export async function cmdStatus(): Promise<void> {
     acc[m.scope] = (acc[m.scope] ?? 0) + 1
     return acc
   }, {})
-  const totalTokens = memories.reduce((sum, m) => sum + m.tokenCount, 0)
+  const totalChars = memories.reduce((sum, m) => sum + m.charCount, 0)
   const pinned = memories.filter((m) => m.pinned).length
 
   console.log(chalk.bold('  Memories'))
-  console.log(`    Total:   ${chalk.green(memories.length)} (${chalk.dim(totalTokens + ' tokens')})`)
+  console.log(`    Total:   ${chalk.green(memories.length)} (~${chalk.dim(totalChars + ' chars')})`)
   console.log(`    Project: ${chalk.green(byScope['project'] ?? 0)}`)
   console.log(`    User:    ${chalk.green(byScope['user'] ?? 0)}`)
   console.log(`    Session: ${chalk.green(byScope['session'] ?? 0)}`)
@@ -47,38 +49,48 @@ export async function cmdStatus(): Promise<void> {
 
   // Auto-partition staleness
   console.log(chalk.bold('  Auto-partition (.ai/auto/)'))
-  const autoFiles = ['index.md', 'recent.md', 'deps.md'] as const
-  for (const file of autoFiles) {
+  for (const file of ['index.md', 'recent.md', 'deps.md', '../GUIDE.md'] as const) {
     const filePath = join(autoDir, file)
     if (!existsSync(filePath)) {
-      console.log(`    ${file}: ${chalk.yellow('missing')} — run \`aim index\``)
+      const label = file === '../GUIDE.md' ? 'GUIDE.md' : file
+      console.log(`    ${label}: ${chalk.yellow('missing')} — run \`aim index\``)
     } else {
+      const label = file === '../GUIDE.md' ? 'GUIDE.md' : file
       const stat = statSync(filePath)
       const ageMs = Date.now() - stat.mtimeMs
       const ageHours = Math.floor(ageMs / (1000 * 60 * 60))
       const ageLabel =
-        ageHours < 1
-          ? chalk.green('< 1h ago')
-          : ageHours < 24
-            ? chalk.green(`${ageHours}h ago`)
-            : chalk.yellow(`${Math.floor(ageHours / 24)}d ago`)
-      console.log(`    ${file}: ${ageLabel}`)
+        ageHours < 1 ? chalk.green('< 1h ago')
+        : ageHours < 24 ? chalk.green(`${ageHours}h ago`)
+        : chalk.yellow(`${Math.floor(ageHours / 24)}d ago`)
+      console.log(`    ${label}: ${ageLabel}`)
     }
   }
-
   console.log()
-  const budgetUsed = Math.min(totalTokens, config.tokenBudget)
-  const pct = Math.round((budgetUsed / config.tokenBudget) * 100)
-  const bar = buildBar(pct)
-  console.log(chalk.bold('  Context Budget'))
-  console.log(`    ${bar} ${budgetUsed}/${config.tokenBudget} tokens (${pct}%)`)
+
+  // Health
+  const healthBar = buildHealthBar(analysis.score)
+  const issueColor = analysis.score >= 80 ? chalk.green : analysis.score >= 60 ? chalk.yellow : chalk.red
+  console.log(chalk.bold('  Memory Health'))
+  console.log(`    ${healthBar} ${issueColor(analysis.score + '/100')}`)
+  if (analysis.issues.length > 0) {
+    const errors   = analysis.issues.filter((i: { severity: string }) => i.severity === 'error').length
+    const warnings = analysis.issues.filter((i: { severity: string }) => i.severity === 'warning').length
+    const infos    = analysis.issues.filter((i: { severity: string }) => i.severity === 'info').length
+    if (errors)   console.log(`    ${chalk.red(`✗ ${errors} error${errors > 1 ? 's' : ''}`)}`)
+    if (warnings) console.log(`    ${chalk.yellow(`⚠ ${warnings} warning${warnings > 1 ? 's' : ''}`)}`)
+    if (infos)    console.log(`    ${chalk.dim(`ℹ ${infos} info`)}`)
+    console.log(chalk.dim('    Run `aim analyze` for details.'))
+  } else {
+    console.log(chalk.green('    ✓ No issues detected'))
+  }
   console.log()
 }
 
-function buildBar(pct: number): string {
+function buildHealthBar(score: number): string {
   const total = 20
-  const filled = Math.round((pct / 100) * total)
+  const filled = Math.round((score / 100) * total)
   const empty = total - filled
-  const color = pct > 90 ? chalk.red : pct > 70 ? chalk.yellow : chalk.green
+  const color = score < 60 ? chalk.red : score < 80 ? chalk.yellow : chalk.green
   return color('[' + '█'.repeat(filled) + '░'.repeat(empty) + ']')
 }

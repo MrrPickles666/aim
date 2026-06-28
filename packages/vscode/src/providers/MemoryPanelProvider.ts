@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import { readAllMemories, buildContext, formatContext, readConfig } from '@aim/core'
+import { readAllMemories, rankMemories } from '@aim/core'
 
 export class MemoryPanelProvider implements vscode.TreeDataProvider<MemoryTreeItem> {
   private _onDidChangeTreeData = new vscode.EventEmitter<MemoryTreeItem | undefined | null>()
@@ -17,14 +17,11 @@ export class MemoryPanelProvider implements vscode.TreeDataProvider<MemoryTreeIt
 
   getChildren(element?: MemoryTreeItem): MemoryTreeItem[] {
     if (element) {
-      // Children of a scope group = individual memories
       return element.children ?? []
     }
 
-    // Top level = scope groups
     const memories = readAllMemories(this.projectRoot)
-    const config = readConfig(this.projectRoot)
-    const { included, excluded } = buildContext(memories, config.tokenBudget)
+    const ranked = rankMemories(memories)
 
     const groups: Record<string, MemoryTreeItem[]> = {
       project: [],
@@ -32,15 +29,14 @@ export class MemoryPanelProvider implements vscode.TreeDataProvider<MemoryTreeIt
       session: [],
     }
 
-    for (const m of memories) {
-      const isIncluded = included.some((s) => s.memory.path === m.path)
+    for (const { memory: m, score } of ranked) {
       const item = new MemoryTreeItem(
         m.name,
         m.path,
         vscode.TreeItemCollapsibleState.None,
         m.pinned,
-        isIncluded,
-        m.tokenCount,
+        score,
+        m.charCount,
       )
       groups[m.scope]?.push(item)
     }
@@ -59,7 +55,7 @@ export class MemoryPanelProvider implements vscode.TreeDataProvider<MemoryTreeIt
           undefined,
           vscode.TreeItemCollapsibleState.Expanded,
           false,
-          true,
+          0,
           0,
           items,
         )
@@ -70,31 +66,35 @@ export class MemoryPanelProvider implements vscode.TreeDataProvider<MemoryTreeIt
 }
 
 export class MemoryTreeItem extends vscode.TreeItem {
+  children?: MemoryTreeItem[]
+
   constructor(
     label: string,
     public readonly filePath: string | undefined,
     collapsibleState: vscode.TreeItemCollapsibleState,
     pinned: boolean,
-    included: boolean,
-    tokenCount: number,
-    public readonly children?: MemoryTreeItem[],
+    score: number,
+    charCount: number,
+    children?: MemoryTreeItem[],
   ) {
     super(label, collapsibleState)
+    if (children !== undefined) this.children = children
 
     if (filePath) {
-      this.tooltip = `${filePath}\n${tokenCount} tokens`
-      this.description = `${tokenCount}t${pinned ? ' 📌' : ''}${!included ? ' (excluded)' : ''}`
-      this.command = {
-        command: 'aim.openMemory',
-        title: 'Open Memory',
-        arguments: [filePath],
-      }
-      this.contextValue = 'memory'
-      this.iconPath = included
-        ? new vscode.ThemeIcon('circle-filled', new vscode.ThemeColor('charts.green'))
-        : new vscode.ThemeIcon('circle-outline', new vscode.ThemeColor('charts.yellow'))
+      this.command = { command: 'aim.openMemory', title: 'Open', arguments: [filePath] }
+      const scoreStr = (score * 100).toFixed(0)
+      this.description = `${charCount}ch · ${scoreStr}%`
+      this.tooltip = filePath
+      // Green for pinned/high-score, yellow for medium
+      this.iconPath = new vscode.ThemeIcon(
+        pinned ? 'pinned' : score > 0.6 ? 'circle-filled' : 'circle-outline',
+        pinned
+          ? new vscode.ThemeColor('charts.green')
+          : score > 0.6
+            ? new vscode.ThemeColor('charts.green')
+            : new vscode.ThemeColor('charts.yellow'),
+      )
     } else {
-      // Scope group
       this.iconPath = new vscode.ThemeIcon('folder')
     }
   }

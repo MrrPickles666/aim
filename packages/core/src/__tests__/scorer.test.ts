@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { scoreMemory, buildContext } from '../scorer.js'
+import { scoreMemory, rankMemories } from '../scorer.js'
 import type { MemoryFile } from '../types.js'
 
 function makeMemory(overrides: Partial<MemoryFile> = {}): MemoryFile {
@@ -13,7 +13,8 @@ function makeMemory(overrides: Partial<MemoryFile> = {}): MemoryFile {
     updatedAt: new Date(),
     expiresAt: null,
     content: 'Test memory content.',
-    tokenCount: 10,
+    charCount: 20,
+    related: [],
     ...overrides,
   }
 }
@@ -52,32 +53,54 @@ describe('scoreMemory', () => {
     expect(s.score).toBeGreaterThanOrEqual(0)
     expect(s.score).toBeLessThanOrEqual(1)
   })
+
+  it('deprioritizes memory when activeFile does not match paths glob', () => {
+    const pathScoped = scoreMemory(
+      makeMemory({ paths: ['src/api/**'], priority: 'critical' }),
+      { activeFile: '/project/src/frontend/App.tsx' },
+    )
+    const notScoped = scoreMemory(
+      makeMemory({ priority: 'critical' }),
+      { activeFile: '/project/src/frontend/App.tsx' },
+    )
+    expect(pathScoped.score).toBeLessThan(notScoped.score)
+  })
+
+  it('does not deprioritize when activeFile matches paths glob', () => {
+    const pathScoped = scoreMemory(
+      makeMemory({ paths: ['src/api/**'], priority: 'normal' }),
+      { activeFile: '/project/src/api/routes.ts' },
+    )
+    expect(pathScoped.score).toBeGreaterThan(0)
+    expect(pathScoped.reason).toContain('path-scoped(matched)')
+  })
 })
 
-describe('buildContext', () => {
-  it('includes pinned memories regardless of budget', () => {
-    const pinned = makeMemory({ pinned: true, priority: 'low', tokenCount: 900 })
-    const normal = makeMemory({ name: 'normal', tokenCount: 200 })
-    const { included } = buildContext([pinned, normal], 500)
-    expect(included.some((s) => s.memory.pinned)).toBe(true)
+describe('rankMemories', () => {
+  it('places pinned memories first regardless of score', () => {
+    const pinned = makeMemory({ pinned: true, priority: 'low', name: 'pinned-low' })
+    const critical = makeMemory({ priority: 'critical', name: 'critical-unpinned' })
+    const ranked = rankMemories([critical, pinned])
+    expect(ranked[0]!.memory.name).toBe('pinned-low')
   })
 
-  it('excludes memories that exceed the token budget', () => {
-    const big = makeMemory({ name: 'big', tokenCount: 9000 })
-    const small = makeMemory({ name: 'small', tokenCount: 100 })
-    const { included, excluded } = buildContext([big, small], 500)
-    expect(included.some((s) => s.memory.name === 'small')).toBe(true)
-    expect(excluded.some((s) => s.memory.name === 'big')).toBe(true)
+  it('returns all memories — no budget cutting', () => {
+    const memories = Array.from({ length: 20 }, (_, i) =>
+      makeMemory({ name: `mem-${i}`, charCount: 5000 }),
+    )
+    const ranked = rankMemories(memories)
+    expect(ranked).toHaveLength(20)
   })
 
-  it('sorts by score — higher priority memories included first', () => {
+  it('sorts non-pinned memories by score descending', () => {
     const memories = [
-      makeMemory({ name: 'low', priority: 'low', tokenCount: 100 }),
-      makeMemory({ name: 'critical', priority: 'critical', tokenCount: 100 }),
-      makeMemory({ name: 'high', priority: 'high', tokenCount: 100 }),
+      makeMemory({ name: 'low', priority: 'low' }),
+      makeMemory({ name: 'critical', priority: 'critical' }),
+      makeMemory({ name: 'high', priority: 'high' }),
     ]
-    const { included } = buildContext(memories, 1000)
-    const names = included.map((s) => s.memory.name)
+    const ranked = rankMemories(memories)
+    const names = ranked.map((s) => s.memory.name)
     expect(names.indexOf('critical')).toBeLessThan(names.indexOf('high'))
+    expect(names.indexOf('high')).toBeLessThan(names.indexOf('low'))
   })
 })

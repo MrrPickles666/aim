@@ -1,7 +1,7 @@
 /**
  * @aim/core — Public API
  *
- * All consumers (CLI, VS Code extension, future API) import from here.
+ * All consumers (CLI, VS Code extension, API) import from here.
  */
 
 // Types
@@ -14,11 +14,14 @@ export type {
   AutoPartition,
   ScoredMemory,
   ContextResult,
-  ModelId,
   AimConfig,
   ScoringOptions,
+  MemoryIssueType,
+  MemoryIssue,
+  AnalysisResult,
+  ImportSuggestion,
 } from './types.js'
-export { DEFAULT_CONFIG, KNOWN_MODELS } from './types.js'
+export { DEFAULT_CONFIG } from './types.js'
 
 // Memory I/O
 export {
@@ -40,20 +43,23 @@ export {
 } from './memory.js'
 export type { WriteMemoryOptions } from './memory.js'
 
-// Tokenizer
-export {
-  countTokens,
-  initTokenizer,
-  effectiveBudget,
-  MODEL_CONTEXT_LIMITS,
-} from './tokenizer.js'
+// Content sizing (model-agnostic)
+export { sizeContent } from './sizer.js'
 
-// Scorer
-export { scoreMemory, buildContext } from './scorer.js'
+// Relevance scorer
+export { scoreMemory, rankMemories } from './scorer.js'
 
 // Context formatting
-export { formatContext, buildModelPayload, summarizeContext } from './context.js'
-export type { ModelContextPayload } from './context.js'
+export { formatMemoryBlock, summarizeMemories } from './context.js'
 
 // Auto-partition (indexer)
 export { buildAutoPartition, buildRecentOnly } from './indexer.js'
+
+// Memory GUIDE.md generator
+export { generateGuide, writeGuide } from './guide.js'
+
+// Memory health analyzer
+export { analyzeMemories } from './analyzer.js'
+
+// Project doc scanner
+export { scanProjectDocs, importSuggestion } from './scanner.js'

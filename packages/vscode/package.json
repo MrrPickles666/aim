@@ -16,7 +16,7 @@
   "keywords": ["ai", "memory", "context", "copilot", "claude", "gpt", "llm"],
   "repository": {
     "type": "git",
-    "url": "https://github.com/aim-ai/aim"
+    "url": "https://github.com/MrrPickles666/aim"
   },
   "activationEvents": [
     "workspaceContains:.ai/config.yml",
@@ -104,26 +104,15 @@
     "configuration": {
       "title": "AIM",
       "properties": {
-        "aim.tokenBudget": {
-          "type": "number",
-          "default": 8000,
-          "description": "Maximum tokens to use for injected context."
-        },
-        "aim.model": {
-          "type": "string",
-          "default": "claude-sonnet-4-6",
-          "enum": ["claude-sonnet-4-6", "claude-sonnet-4-5", "claude-opus-4", "claude-haiku-3-5", "gpt-4.1", "gpt-4o", "o3", "o4-mini", "gpt-4o-mini", "copilot"],
-          "description": "Target AI model for token counting."
-        },
         "aim.autoIndex": {
           "type": "boolean",
           "default": true,
-          "description": "Auto-rebuild .ai/auto/ when files change."
+          "description": "Auto-rebuild .ai/auto/ and GUIDE.md when files change."
         },
-        "aim.autoInject": {
-          "type": "boolean",
-          "default": true,
-          "description": "Automatically prepend AIM context to AI chat prompts."
+        "aim.sizeBudget": {
+          "type": "number",
+          "default": 0,
+          "description": "Optional rough character budget for context output (0 = unlimited)."
         }
       }
     }
@@ -133,16 +122,14 @@
     "dev": "npm run build -- --watch",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist",
-    "package": "vsce package"
+    "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
+    "@aim/core": "workspace:*",
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.95.0",
     "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.24.2",
     "typescript": "^5.7.3"
-  },
-  "dependencies": {
-    "@aim/core": "workspace:*"
   }
 }

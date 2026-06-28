@@ -4,12 +4,15 @@ import { cmdIndex } from './commands/index-cmd.js'
 import { cmdContext } from './commands/context.js'
 import { cmdAdd } from './commands/add.js'
 import { cmdStatus } from './commands/status.js'
+import { cmdAnalyze } from './commands/analyze.js'
+import { cmdScan } from './commands/scan.js'
+import { cmdCheckpoint } from './commands/checkpoint.js'
 
 const program = new Command()
 
 program
   .name('aim')
-  .description('AIM — AI Memory. Universal AI context & memory management.')
+  .description('AIM — AI Memory. Universal memory organization for any AI.')
   .version('0.1.0')
 
 program
@@ -20,15 +23,13 @@ program
 
 program
   .command('index')
-  .description('Rebuild the .ai/auto/ partition (file index, recent commits, deps)')
-  .option('--recent', 'Only update recent.md (fast, used in git hooks)')
+  .description('Rebuild .ai/auto/ partition and GUIDE.md')
+  .option('--recent', 'Only update recent.md and GUIDE.md (fast, for git hooks)')
   .action(cmdIndex)
 
 program
   .command('context')
-  .description('Output the optimized context string for injection into any AI model')
-  .option('--model <model>', 'Target model: claude-3-7-sonnet | claude-3-5-sonnet | gpt-4o | gpt-4o-mini')
-  .option('--budget <tokens>', 'Token budget', (v) => parseInt(v, 10))
+  .description('Output ranked memory context (pipe-friendly)')
   .option('--query <text>', 'Free-text query to boost relevant memories')
   .option('--file <path>', 'Active file path for proximity scoring')
   .option('--tags <tags>', 'Comma-separated context tags')
@@ -37,7 +38,7 @@ program
 program
   .command('add <text>')
   .description('Quick-add a memory note')
-  .option('--name <name>', 'Memory file name (defaults to auto-generated)')
+  .option('--name <name>', 'Memory file name (auto-generated if omitted)')
   .option('--scope <scope>', 'Scope: project | session | user', 'project')
   .option('--priority <priority>', 'Priority: critical | high | normal | low', 'normal')
   .option('--tags <tags>', 'Comma-separated tags')
@@ -46,7 +47,23 @@ program
 
 program
   .command('status')
-  .description('Show memory health, token usage, and auto-partition staleness')
+  .description('Show memory health, sizes, and auto-partition staleness')
   .action(cmdStatus)
+
+program
+  .command('analyze')
+  .description('Analyze memory health — detect duplicates, stale, verbose, orphan, conflicts')
+  .action(cmdAnalyze)
+
+program
+  .command('scan')
+  .description('Scan project docs (README, CONTRIBUTING, .cursorrules…) and import as memories')
+  .action(cmdScan)
+
+program
+  .command('checkpoint [message]')
+  .description('Save current work state as a session memory for next-session continuity')
+  .option('--scope <scope>', 'Save as session or project memory', 'session')
+  .action(cmdCheckpoint)
 
 program.parse()

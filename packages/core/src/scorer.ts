@@ -1,4 +1,5 @@
 import { relative, dirname } from 'path'
+import { minimatch } from 'minimatch'
 import type { MemoryFile, ScoredMemory, ScoringOptions } from './types.js'
 
 // ─── Priority weights ─────────────────────────────────────────────────────────
@@ -16,11 +17,14 @@ const PRIORITY_SCORE: Record<MemoryFile['priority'], number> = {
  * Score a single memory against the current context.
  *
  * Scoring factors (all 0–1, then weighted):
- * - Priority:    0.4 weight
+ * - Priority:    0.40 weight
  * - Recency:     0.25 weight  (exponential decay, half-life 7 days)
- * - Proximity:   0.2 weight   (how close is this memory's dir to active file)
- * - Tag overlap: 0.1 weight
+ * - Proximity:   0.20 weight  (how close memory dir is to active file)
+ * - Tag overlap: 0.10 weight
  * - Query match: 0.05 weight  (simple keyword match)
+ *
+ * Path scoping: if `paths` frontmatter is set and activeFile does not match
+ * any glob, the final score is multiplied by 0.3 (still shown, but deprioritized).
  */
 export function scoreMemory(memory: MemoryFile, options: ScoringOptions = {}): ScoredMemory {
   let score = 0
@@ -38,7 +42,7 @@ export function scoreMemory(memory: MemoryFile, options: ScoringOptions = {}): S
   score += recencyScore * 0.25
   reasons.push(`recency:${ageDays.toFixed(1)}d(${(recencyScore * 0.25).toFixed(2)})`)
 
-  // 3. File proximity (20%) — memories in the same directory tree as activeFile rank higher
+  // 3. File proximity (20%)
   if (options.activeFile) {
     const proximityScore = computeProximity(memory.path, options.activeFile)
     score += proximityScore * 0.2
@@ -65,6 +69,19 @@ export function scoreMemory(memory: MemoryFile, options: ScoringOptions = {}): S
     score *= 0.9
   }
 
+  // Path scoping: deprioritize if memory declares paths and activeFile doesn't match any
+  if (memory.paths && memory.paths.length > 0 && options.activeFile) {
+    const matched = memory.paths.some((pattern) =>
+      matchesPathPattern(options.activeFile!, pattern),
+    )
+    if (!matched) {
+      score *= 0.3
+      reasons.push('path-scoped(deprioritized)')
+    } else {
+      reasons.push('path-scoped(matched)')
+    }
+  }
+
   return {
     memory,
     score: Math.min(1, score),
@@ -73,46 +90,35 @@ export function scoreMemory(memory: MemoryFile, options: ScoringOptions = {}): S
 }
 
 /**
- * Sort and score all memories, applying the token budget.
- * Pinned memories are always included first.
- * Returns scored memories split into included/excluded.
+ * Rank all memories by relevance.
+ * Pinned memories always appear first, then sorted by score descending.
+ * All memories are returned — no budget cutting.
  */
-export function buildContext(
+export function rankMemories(
   memories: MemoryFile[],
-  tokenBudget: number,
   options: ScoringOptions = {},
-): { included: ScoredMemory[]; excluded: ScoredMemory[] } {
-  // Score all memories
+): ScoredMemory[] {
   const scored = memories.map((m) => scoreMemory(m, options))
-
-  // Separate pinned (always include) from regular
   const pinned = scored.filter((s) => s.memory.pinned)
   const regular = scored.filter((s) => !s.memory.pinned).sort((a, b) => b.score - a.score)
-
-  const included: ScoredMemory[] = []
-  const excluded: ScoredMemory[] = []
-  let tokensUsed = 0
-
-  // Include pinned first — they override budget
-  for (const s of pinned) {
-    tokensUsed += s.memory.tokenCount
-    included.push(s)
-  }
-
-  // Fill remaining budget with regular memories in score order
-  for (const s of regular) {
-    if (tokensUsed + s.memory.tokenCount <= tokenBudget) {
-      tokensUsed += s.memory.tokenCount
-      included.push(s)
-    } else {
-      excluded.push(s)
-    }
-  }
-
-  return { included, excluded }
+  return [...pinned, ...regular]
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Match an absolute file path against a relative glob pattern.
+ * Tries successive suffix segments so `src/api/**` matches `/abs/path/src/api/file.ts`.
+ */
+function matchesPathPattern(filePath: string, pattern: string): boolean {
+  const normalized = filePath.replace(/\\/g, '/')
+  if (minimatch(normalized, pattern, { matchBase: true })) return true
+  const parts = normalized.split('/')
+  for (let i = 1; i < parts.length; i++) {
+    if (minimatch(parts.slice(i).join('/'), pattern)) return true
+  }
+  return false
+}
 
 function computeProximity(memoryPath: string, activeFilePath: string): number {
   try {

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import { readAllMemories, buildContext, readConfig } from '@aim/core'
+import { readAllMemories, analyzeMemories } from '@aim/core'
 
 export class StatusBarManager implements vscode.Disposable {
   private _item: vscode.StatusBarItem
@@ -13,28 +13,30 @@ export class StatusBarManager implements vscode.Disposable {
 
   start(): void {
     this.refresh()
-    // Refresh every 30s to catch external changes
     this._timer = setInterval(() => this.refresh(), 30_000)
     this._item.show()
   }
 
   refresh(): void {
     try {
-      const config = readConfig(this.projectRoot)
       const memories = readAllMemories(this.projectRoot)
-      const { included } = buildContext(memories, config.tokenBudget)
-      const tokensUsed = included.reduce((sum, s) => sum + s.memory.tokenCount, 0)
-      const pct = Math.round((tokensUsed / config.tokenBudget) * 100)
+      const analysis = analyzeMemories(memories)
+      const errors   = analysis.issues.filter((i) => i.severity === 'error').length
+      const warnings = analysis.issues.filter((i) => i.severity === 'warning').length
 
-      const blocks = Math.round(pct / 20) // 5 blocks total
-      const bar = '█'.repeat(blocks) + '░'.repeat(5 - blocks)
-      this._item.text = `$(brain) AIM ${bar} ${tokensUsed}/${config.tokenBudget}`
-      this._item.backgroundColor =
-        pct > 90
-          ? new vscode.ThemeColor('statusBarItem.warningBackground')
-          : undefined
+      if (errors > 0) {
+        this._item.text = `$(brain) AIM ✗ ${errors} issue${errors > 1 ? 's' : ''}`
+        this._item.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground')
+      } else if (warnings > 0) {
+        this._item.text = `$(brain) AIM ⚠ ${warnings} warning${warnings > 1 ? 's' : ''}`
+        this._item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground')
+      } else {
+        this._item.text = `$(brain) AIM ✓ ${memories.length} memor${memories.length === 1 ? 'y' : 'ies'}`
+        this._item.backgroundColor = undefined
+      }
     } catch {
       this._item.text = '$(brain) AIM'
+      this._item.backgroundColor = undefined
     }
   }
 

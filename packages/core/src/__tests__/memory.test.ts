@@ -66,7 +66,7 @@ describe('writeMemory + readAllMemories', () => {
     expect(found?.scope).toBe('project')
     expect(found?.priority).toBe('high')
     expect(found?.tags).toContain('test')
-    expect(found?.tokenCount).toBeGreaterThan(0)
+    expect(found?.charCount).toBeGreaterThan(0)
   })
 
   it('does not read expired memories', () => {
