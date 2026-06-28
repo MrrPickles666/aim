@@ -20,6 +20,10 @@ export type {
   MemoryIssue,
   AnalysisResult,
   ImportSuggestion,
+  CandidateFile,
+  DiscoveryResult,
+  ProjectContext,
+  ConventionHints,
 } from './types.js'
 export { DEFAULT_CONFIG } from './types.js'
 
@@ -41,7 +45,7 @@ export {
   findProjectRoot,
   listMarkdownFiles,
 } from './memory.js'
-export type { WriteMemoryOptions } from './memory.js'
+export type { WriteMemoryOptions, ScaffoldOptions } from './memory.js'
 
 // Content sizing (model-agnostic)
 export { sizeContent } from './sizer.js'
@@ -63,3 +67,6 @@ export { analyzeMemories } from './analyzer.js'
 
 // Project doc scanner
 export { scanProjectDocs, importSuggestion } from './scanner.js'
+
+// Smart discovery — auto-detect existing context, analyze project
+export { discoverContext, analyzeProject, generateProjectMemory, generateConventionsMemory } from './detector.js'

@@ -126,3 +126,57 @@ export interface ImportSuggestion {
   tags: string[]
   content: string
 }
+
+// ─── Discovery ────────────────────────────────────────────────────────────────
+
+/** A non-AIM file that looks like it contains useful project context */
+export interface CandidateFile {
+  /** Absolute path */
+  path: string
+  /** Path relative to project root */
+  relativePath: string
+  /** Suggested memory name (slug) */
+  name: string
+  estimatedScope: MemoryScope
+  estimatedPriority: MemoryPriority
+  estimatedTags: string[]
+  /** First 300 chars of content */
+  snippet: string
+  /** 0–1 relevance score — higher = more likely to be useful context */
+  relevanceScore: number
+}
+
+/** Result of scanning a project for existing context */
+export interface DiscoveryResult {
+  /** Whether a .ai/ folder already exists */
+  hasAimFolder: boolean
+  /** Memories already in .ai/ format */
+  aimMemories: MemoryFile[]
+  /** Non-AIM files that look like context */
+  candidates: CandidateFile[]
+  /** Detected project characteristics */
+  projectContext: ProjectContext
+}
+
+/** Detected project characteristics (from read-only file analysis) */
+export interface ProjectContext {
+  name: string
+  description: string
+  language: 'typescript' | 'javascript' | 'python' | 'go' | 'rust' | 'java' | 'other'
+  frameworks: string[]
+  packageManager: 'pnpm' | 'npm' | 'yarn' | 'bun' | 'pip' | 'poetry' | 'cargo' | null
+  isMonorepo: boolean
+  /** Package/app names in a monorepo */
+  packages: string[]
+  testFramework: string
+  scripts: Record<string, string>
+  keyDirs: string[]
+  conventions: ConventionHints
+}
+
+export interface ConventionHints {
+  noSemicolons?: boolean
+  singleQuotes?: boolean
+  indentWidth?: number
+  trailingComma?: string
+}

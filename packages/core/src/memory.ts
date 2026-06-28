@@ -367,11 +367,45 @@ const GITIGNORE_ADDITION = `# AIM — session memory is never committed
 .ai/sessions/
 `
 
+/** Build a memory file string with proper frontmatter from auto-detected body content */
+function buildDetectedMemory(
+  title: string,
+  priority: string,
+  scope: string,
+  tags: string[],
+  pinned: boolean,
+  body: string,
+): string {
+  const fm = [
+    '---',
+    `title: ${title}`,
+    `scope: ${scope}`,
+    `priority: ${priority}`,
+    `tags: [${tags.join(', ')}]`,
+    `pinned: ${String(pinned)}`,
+    `updated: "${new Date().toISOString()}"`,
+    `aimVersion: "${AIM_VERSION}"`,
+    '---',
+    '',
+    `# ${title}`,
+    '',
+  ].join('\n')
+  return fm + body
+}
+/** Options for pre-populating scaffold files with detected content */
+export interface ScaffoldOptions {
+  /** Pre-generated body for project.md (without frontmatter) */
+  projectContent?: string
+  /** Pre-generated body for conventions.md (without frontmatter) */
+  conventionsContent?: string
+}
+
 /**
  * Scaffold a .ai/ folder in the given project root.
  * Skips files that already exist to avoid overwriting user content.
+ * Pass `options` to inject auto-detected content into project.md / conventions.md.
  */
-export function scaffoldAimFolder(projectRoot: string): string[] {
+export function scaffoldAimFolder(projectRoot: string, options: ScaffoldOptions = {}): string[] {
   const aimDir = getAimDir(projectRoot)
   const memDir = getMemoryDir(projectRoot)
   const autoDir = getAutoDir(projectRoot)
@@ -383,10 +417,18 @@ export function scaffoldAimFolder(projectRoot: string): string[] {
 
   const written: string[] = []
 
+  const projectFile = options.projectContent
+    ? buildDetectedMemory('Project', 'critical', 'project', ['project', 'overview'], true, options.projectContent)
+    : PROJECT_MD
+
+  const conventionsFile = options.conventionsContent
+    ? buildDetectedMemory('Conventions', 'high', 'project', ['conventions', 'style'], false, options.conventionsContent)
+    : CONVENTIONS_MD
+
   const files: [string, string][] = [
     [join(aimDir, 'AGENTS.md'), AGENTS_MD],
-    [join(memDir, 'project.md'), PROJECT_MD],
-    [join(memDir, 'conventions.md'), CONVENTIONS_MD],
+    [join(memDir, 'project.md'), projectFile],
+    [join(memDir, 'conventions.md'), conventionsFile],
     [join(memDir, 'decisions.md'), DECISIONS_MD],
     [join(aimDir, 'config.yml'), CONFIG_YML],
   ]

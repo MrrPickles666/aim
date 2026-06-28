@@ -1,10 +1,18 @@
 import { resolve } from 'path'
-import { existsSync, writeFileSync } from 'fs'
+import { existsSync, writeFileSync, mkdirSync } from 'fs'
 import chalk from 'chalk'
 import ora from 'ora'
 import inquirer from 'inquirer'
-import { scaffoldAimFolder, writeConfig, DEFAULT_CONFIG } from '@aim/core'
-import type { AimConfig } from '@aim/core'
+import {
+  scaffoldAimFolder,
+  writeConfig,
+  DEFAULT_CONFIG,
+  discoverContext,
+  generateProjectMemory,
+  generateConventionsMemory,
+  buildAutoPartition,
+} from '@aim/core'
+import type { AimConfig, CandidateFile } from '@aim/core'
 
 interface InitOptions {
   hook?: boolean
@@ -14,35 +22,119 @@ export async function cmdInit(options: InitOptions): Promise<void> {
   const projectRoot = process.cwd()
   const aimDir = resolve(projectRoot, '.ai')
 
-  if (existsSync(aimDir)) {
-    console.log(chalk.yellow('⚠  .ai/ folder already exists. Skipping init.'))
-    console.log(chalk.dim('  Run `aim index` to rebuild. Run `aim scan` to import project docs.'))
+  console.log(chalk.bold.cyan('\n  AIM — AI Memory\n'))
+
+  // ── Discovery phase ────────────────────────────────────────────────────────
+  const spinner = ora('Scanning project for existing context...').start()
+  const discovery = await discoverContext(projectRoot)
+  spinner.stop()
+
+  // ── Path A: .ai/ already exists ───────────────────────────────────────────
+  if (discovery.hasAimFolder) {
+    const memCount = discovery.aimMemories.length
+    console.log(chalk.green(`  ✓ Found existing .ai/ with ${memCount} memor${memCount === 1 ? 'y' : 'ies'}`))
+
+    if (discovery.candidates.length > 0) {
+      console.log(chalk.dim(`  ${discovery.candidates.length} importable file(s) found — run \`aim scan\` to review`))
+    }
+
+    console.log()
+    console.log(chalk.bold('  Next steps:'))
+    console.log(chalk.dim('  • Run `aim index` to rebuild GUIDE.md'))
+    console.log(chalk.dim('  • Run `aim scan` to import project docs'))
+    console.log(chalk.dim('  • Run `aim analyze` to check memory health'))
+    console.log()
     return
   }
 
-  console.log(chalk.bold.cyan('\n  AIM — AI Memory\n'))
+  // ── Show what was discovered ───────────────────────────────────────────────
+  const ctx = discovery.projectContext
+  const stackParts: string[] = []
+  if (ctx.language !== 'other') stackParts.push(chalk.cyan(ctx.language))
+  if (ctx.frameworks.length > 0) stackParts.push(chalk.cyan(ctx.frameworks.join(', ')))
+  if (ctx.isMonorepo) stackParts.push(chalk.dim('monorepo'))
+  if (ctx.testFramework) stackParts.push(chalk.dim(ctx.testFramework))
+
   console.log('  Scaffolding .ai/ in: ' + chalk.dim(projectRoot))
+  if (stackParts.length > 0) {
+    console.log('  Detected: ' + stackParts.join(' · '))
+  }
+
+  // ── Show importable candidates ─────────────────────────────────────────────
+  const topCandidates = discovery.candidates.slice(0, 5)
+  if (topCandidates.length > 0) {
+    console.log()
+    console.log(chalk.bold('  Found importable context files:'))
+    for (const c of topCandidates) {
+      const score = Math.round(c.relevanceScore * 100)
+      console.log(`    ${chalk.green('+')} ${chalk.white(c.relativePath)} ${chalk.dim(`[${score}% relevant]`)}`)
+    }
+    if (discovery.candidates.length > 5) {
+      console.log(chalk.dim(`    ...and ${discovery.candidates.length - 5} more (run \`aim scan\` to see all)`))
+    }
+  }
+
   console.log()
 
-  const { commitAuto } = await inquirer.prompt<{ commitAuto: boolean }>([
-    {
-      type: 'confirm',
-      name: 'commitAuto',
-      message: 'Commit .ai/auto/ to git? (team-friendly, adds to diffs)',
-      default: false,
-    },
-  ])
+  // ── Prompts ────────────────────────────────────────────────────────────────
+  interface Answers {
+    importCandidates: boolean
+    commitAuto: boolean
+  }
 
-  const spinner = ora('Creating .ai/ folder...').start()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const prompts: any[] = []
+
+  if (topCandidates.length > 0) {
+    prompts.push({
+      type: 'confirm',
+      name: 'importCandidates',
+      message: `Import detected context files as memories now?`,
+      default: true,
+    })
+  }
+
+  prompts.push({
+    type: 'confirm',
+    name: 'commitAuto',
+    message: 'Commit .ai/auto/ to git? (team-friendly, adds to diffs)',
+    default: false,
+  })
+
+  const answers = await inquirer.prompt<Answers>(prompts)
+
+  // ── Scaffold ───────────────────────────────────────────────────────────────
+  const scaffoldSpinner = ora('Creating .ai/ folder...').start()
 
   const config: AimConfig = {
     ...DEFAULT_CONFIG,
-    commitAutoPartition: commitAuto,
+    commitAutoPartition: answers.commitAuto ?? false,
   }
 
-  const written = scaffoldAimFolder(projectRoot)
+  // Generate content from detected project info
+  const projectContent = generateProjectMemory(ctx)
+  const conventionsContent = generateConventionsMemory(ctx)
+
+  const written = scaffoldAimFolder(projectRoot, { projectContent, conventionsContent })
   writeConfig(projectRoot, config)
-  spinner.succeed(chalk.green(`Created ${written.length} files`))
+
+  // Import selected candidate files
+  if ((answers as Record<string, unknown>)['importCandidates'] === true) {
+    mkdirSync(resolve(aimDir, 'memory'), { recursive: true })
+    const imported = await importCandidates(topCandidates, aimDir)
+    written.push(...imported)
+  }
+
+  scaffoldSpinner.succeed(chalk.green(`Created ${written.length} files`))
+
+  // Run initial index to create GUIDE.md
+  const indexSpinner = ora('Building GUIDE.md...').start()
+  try {
+    await buildAutoPartition(projectRoot, config)
+    indexSpinner.succeed(chalk.green('GUIDE.md created'))
+  } catch {
+    indexSpinner.warn(chalk.yellow('GUIDE.md skipped (run `aim index` manually)'))
+  }
 
   if (options.hook) {
     installGitHook(projectRoot)
@@ -50,11 +142,44 @@ export async function cmdInit(options: InitOptions): Promise<void> {
 
   console.log()
   console.log(chalk.bold('  Next steps:'))
-  console.log(chalk.dim('  1. Edit .ai/memory/project.md — describe your project'))
-  console.log(chalk.dim('  2. Edit .ai/memory/conventions.md — add coding conventions'))
-  console.log(chalk.dim('  3. Run `aim index` to build the auto-partition and GUIDE.md'))
-  console.log(chalk.dim('  4. Run `aim scan` to import existing project docs as memories'))
+  console.log(chalk.dim('  1. Review .ai/memory/project.md — AI pre-filled it from your project'))
+  console.log(chalk.dim('  2. Review .ai/memory/conventions.md — check detected conventions'))
+  console.log(chalk.dim('  3. Run `aim scan` to import more project docs'))
+  console.log(chalk.dim('  4. Copy .ai/GUIDE.md into any AI session to give instant context'))
   console.log()
+}
+
+async function importCandidates(candidates: CandidateFile[], aimDir: string): Promise<string[]> {
+  const written: string[] = []
+  for (const c of candidates) {
+    try {
+      const { readFileSync } = await import('fs')
+      const { join } = await import('path')
+      const raw = readFileSync(c.path, 'utf-8')
+      const timestamp = new Date().toISOString()
+      const content = [
+        '---',
+        `title: ${c.name}`,
+        `scope: ${c.estimatedScope}`,
+        `priority: ${c.estimatedPriority}`,
+        `tags: [${c.estimatedTags.join(', ')}]`,
+        `pinned: false`,
+        `updated: "${timestamp}"`,
+        `# imported from: ${c.relativePath}`,
+        '---',
+        '',
+        raw,
+      ].join('\n')
+      const destPath = join(aimDir, 'memory', `${c.name}.md`)
+      if (!existsSync(destPath)) {
+        writeFileSync(destPath, content, 'utf-8')
+        written.push(destPath)
+      }
+    } catch {
+      // Skip files we can't read
+    }
+  }
+  return written
 }
 
 function installGitHook(projectRoot: string): void {
@@ -74,3 +199,4 @@ function installGitHook(projectRoot: string): void {
     console.log(chalk.dim(`  echo '${hookContent.trim()}' > .git/hooks/post-commit && chmod +x .git/hooks/post-commit`))
   }
 }
+
